@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin — casaforma.</title>
+<style>body{margin:0;background:#faf9f6;color:#252720;font-family:system-ui,sans-serif}.admin{max-width:980px;margin:0 auto;padding:28px 5%}.admin h1{color:#273d2e}.admin section{background:#fff;border:1px solid #e4e1d8;padding:20px;margin:18px 0}.admin label{display:grid;gap:6px;font-size:12px;margin:10px 0}.admin input,.admin textarea,.admin select{padding:11px;border:1px solid #dedbd1;font:inherit;width:100%;box-sizing:border-box}.admin .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.admin table{width:100%;border-collapse:collapse;font-size:12px}.admin td,.admin th{border-bottom:1px solid #eee;padding:8px;text-align:left;vertical-align:top}.btn{background:#2c4332;color:#fff;border:0;padding:12px 18px;font-size:12px;font-weight:700;cursor:pointer}.btn.alt{background:#a77d51}.btn.ghost{background:transparent;color:#2c4332;border:1px solid #2c4332}</style></head>
+<body><div class="admin"><h1>Painel casaforma.</h1><p><a href="index.html">← Ver a loja</a></p><div id="app"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('casaforma_'+k))??d}catch(e){return d}},set(k,v){localStorage.setItem('casaforma_'+k,JSON.stringify(v))}};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+if(sessionStorage.getItem('casaforma_admin')!=='1'){
+  $('#app').innerHTML='<section><h2>Entrar no painel</h2><form id="login"><label>Palavra-passe do admin<input type="password" name="pass" required></label><button class="btn">Entrar</button><p style="font-size:12px">Primeira vez: defina a palavra-passe no campo e entre; fica guardada neste aparelho. Para produção, ligue o Supabase (ver README).</p></form></section>';
+  $('#login').addEventListener('submit',e=>{e.preventDefault();const p=new FormData(e.target).get('pass');const saved=store.get('adminpass',null);
+    if(!saved){store.set('adminpass',p);sessionStorage.setItem('casaforma_admin','1');location.reload()}
+    else if(p===saved){sessionStorage.setItem('casaforma_admin','1');location.reload()}else alert('Palavra-passe errada')});
+}else{
+let settings=store.get('settings',{brand:'casaforma',whatsapp:'258840000000',fee:0,topline:'DESIGN PARA A VIDA REAL · ENTREGAS COMBINADAS CONSIGO',heroTitle:'A sua casa.|Do seu jeito.',heroText:'Móveis pensados para tornar cada espaço mais bonito, confortável e seu.'});
+let products=store.get('products',null);
+async function loadProducts(){if(products)return;const r=await fetch('index.html');const t=await r.text();const m=t.match(/window\.__PRODUCTS__=(\[.*?\]);<\/script>/s);products=JSON.parse(m[1]);products.forEach((p,i)=>p.id=i)}
+function fileToData(input,cb){const f=input.files[0];if(!f)return;const r=new FileReader();r.onload=()=>cb(r.result);r.readAsDataURL(f)}
+async function render(){await loadProducts();
+ const orders=store.get('orders',[]),clients=store.get('clients',[]),chat=store.get('chat',[]);
+ $('#app').innerHTML=`
+ <section><h2>Loja</h2><div class="row">
+ <label>Nome / logo (texto)<input id="s-brand" value="${esc(settings.brand)}"></label>
+ <label>WhatsApp (com indicativo)<input id="s-whatsapp" value="${esc(settings.whatsapp)}"></label>
+ <label>Taxa de entrega (MT)<input id="s-fee" type="number" value="${settings.fee||0}"></label>
+ <label>Barra superior<input id="s-topline" value="${esc(settings.topline)}"></label></div>
+ <label>Logo (ficheiro de imagem)<input type="file" accept="image/*" id="s-logo"></label>
+ <button class="btn" onclick="saveSettings()">Guardar loja</button></section>
+ <section><h2>Hero e secções</h2>
+ <label>Título do hero (use | para nova linha)<input id="s-herotitle" value="${esc(settings.heroTitle)}"></label>
+ <label>Texto do hero<textarea id="s-herotext">${esc(settings.heroText)}</textarea></label>
+ <label>Imagem do hero (ficheiro)<input type="file" accept="image/*" id="s-heroimg"></label>
+ ${[1,2,3,4].map(i=>`<label>Vídeo da secção ${i} (ficheiro)<input type="file" accept="video/*" id="s-video${i}"></label>`).join('')}
+ <button class="btn" onclick="saveSettings()">Guardar hero e vídeos</button></section>
+ <section><h2>Produtos (${products.length})</h2><button class="btn alt" onclick="addProduct()">+ Novo produto</button>
+ <table><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th>Preço MT</th><th></th></tr>
+ ${products.map((p,i)=>`<tr><td><img src="${p.image}" style="width:56px;height:56px;object-fit:cover"><input type="file" accept="image/*" onchange="prodImg(${i},this)"></td>
+ <td><input value="${esc(p.name)}" onchange="prodField(${i},'name',this.value)"></td>
+ <td><select onchange="prodField(${i},'cat',this.value)">${['Sala','Quarto','Jantar','Escritório','Exterior'].map(c=>`<option ${c===p.cat?'selected':''}>${c}</option>`).join('')}</select></td>
+ <td><input type="number" value="${p.price}" onchange="prodField(${i},'price',+this.value)"></td>
+ <td><button class="btn ghost" onclick="editDesc(${i})">Descrição</button> <button class="btn ghost" onclick="delProduct(${i})">Apagar</button></td></tr>`).join('')}
+ </table></section>
+ <section><h2>Encomendas (${orders.length})</h2><table><tr><th>Data</th><th>Cliente</th><th>Artigos</th><th>Total</th><th>Modo</th><th>Estado</th></tr>
+ ${orders.map((o,i)=>`<tr><td>${new Date(o.data).toLocaleString('pt')}</td><td>${esc(o.nome)}<br>${esc(o.telefone)}<br>${esc(o.endereco||'')}</td><td>${o.items.map(x=>x.qtd+'× '+esc(x.nome)).join('<br>')}</td><td>${o.total} MT</td><td>${esc(o.modo)}</td><td><select onchange="orderState(${i},this.value)">${['novo','confirmado','pago','entregue','cancelado'].map(s=>`<option ${s===o.estado?'selected':''}>${s}</option>`).join('')}</select></td></tr>`).join('')||'<tr><td colspan="6">Sem encomendas ainda.</td></tr>'}</table></section>
+ <section><h2>Clientes (${clients.length})</h2><table><tr><th>Nome</th><th>Telefone</th><th>Endereço</th></tr>
+ ${clients.map(c=>`<tr><td>${esc(c.nome)}</td><td>${esc(c.telefone)}</td><td>${esc(c.endereco||'')}</td></tr>`).join('')||'<tr><td colspan="3">Sem clientes ainda.</td></tr>'}</table></section>
+ <section><h2>Chat</h2><div>${chat.map(m=>`<p><b>${esc(m.de)}:</b> ${esc(m.texto)}</p>`).join('')||'<p>Sem mensagens.</p>'}</div>
+ <form id="reply"><label>Responder como loja<input name="texto" required></label><button class="btn">Enviar resposta</button></form></section>`;
+ $('#reply').addEventListener('submit',e=>{e.preventDefault();const m=store.get('chat',[]);m.push({de:'Loja',texto:new FormData(e.target).get('texto'),data:new Date().toISOString()});store.set('chat',m);render()});
+}
+window.saveSettings=()=>{settings.brand=$('#s-brand').value;settings.whatsapp=$('#s-whatsapp').value.replace(/\D/g,'');settings.fee=+$('#s-fee').value||0;settings.topline=$('#s-topline').value;settings.heroTitle=$('#s-herotitle').value;settings.heroText=$('#s-herotext').value;
+ fileToData($('#s-logo'),d=>{settings.logoImg=d;store.set('settings',settings)});
+ fileToData($('#s-heroimg'),d=>{settings.heroImg=d;store.set('settings',settings)});
+ settings.videos=settings.videos||[];[1,2,3,4].forEach(i=>fileToData($('#s-video'+i),d=>{settings.videos[i-1]=d;store.set('settings',settings)}));
+ store.set('settings',settings);alert('Guardado. Abra a loja para ver.')};
+window.prodField=(i,f,v)=>{products[i][f]=v;store.set('products',products)};
+window.prodImg=(i,input)=>fileToData(input,d=>{products[i].image=d;store.set('products',products);render()});
+window.delProduct=i=>{if(confirm('Apagar este produto?')){products.splice(i,1);products.forEach((p,j)=>p.id=j);store.set('products',products);render()}};
+window.addProduct=()=>{products.unshift({id:0,name:'NOVO — móvel',cat:'Sala',price:1000,image:products[0].image,description:'',material:'',colors:'',dimensions:''});products.forEach((p,j)=>p.id=j);store.set('products',products);render()};
+window.editDesc=i=>{const d=prompt('Descrição do produto',products[i].description||'');if(d!==null){products[i].description=d;store.set('products',products)}};
+window.orderState=(i,v)=>{const o=store.get('orders',[]);o[i].estado=v;store.set('orders',o)};
+render();
+}
+</script></body></html>
