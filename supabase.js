@@ -35,3 +35,5 @@ loadSettings();
 })();
 
 document.addEventListener('click',function(e){if(e.target.textContent&&e.target.textContent.trim()==='Continuar a comprar'){document.body.style.overflow='';setTimeout(function(){location.reload()},50)}if(e.target.classList&&e.target.classList.contains('detail-close'))document.body.style.overflow=''});
+
+(function(){var h=new URLSearchParams(location.hash.slice(1));var at=h.get('access_token');if(!at)return;fetch('https://ebinlqzyeisityniwjwd.supabase.co/auth/v1/user',{headers:{'apikey':'sb_publishable_g-R4BDd6LBR1qf9T7-tVEQ_hHpawejQ','Authorization':'Bearer '+at}}).then(function(r){return r.json()}).then(function(u){localStorage.setItem('casaforma_sb_session',JSON.stringify({access_token:at,refresh_token:h.get('refresh_token'),user:u}));history.replaceState(null,'',location.pathname+location.search);if(location.pathname.indexOf('admin')<0)location.href='admin.html';else location.reload()})})();
