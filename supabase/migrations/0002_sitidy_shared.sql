@@ -1,0 +1,15 @@
+-- Tabelas partilhadas SITIDY (coluna site separa cada site). Executado no projeto sitidy-sites.
+create extension if not exists pgcrypto;
+create table if not exists public.site_orders(id uuid primary key default gen_random_uuid(),site text not null,order_number text not null,customer_name text,phone text,email text,address text,delivery_method text,payment_method text,items jsonb not null default '[]'::jsonb,subtotal numeric not null default 0,delivery_fee numeric not null default 0,total numeric not null default 0,status text not null default 'pendente',payment_status text not null default 'pendente',notes text,user_id uuid,created_at timestamptz not null default now(),updated_at timestamptz not null default now(),unique(site,order_number));
+create table if not exists public.site_customers(id uuid primary key default gen_random_uuid(),site text not null,name text,phone text,email text,address text,user_id uuid,data jsonb not null default '{}'::jsonb,created_at timestamptz not null default now(),updated_at timestamptz not null default now(),unique(site,phone));
+create table if not exists public.site_chat_messages(id uuid primary key default gen_random_uuid(),site text not null,conversation_id uuid not null,sender text not null check(sender in('cliente','loja')),name text,phone text,message text not null check(char_length(message) between 1 and 2000),is_read boolean not null default false,created_at timestamptz not null default now());
+create table if not exists public.site_settings(site text not null,key text not null,data jsonb not null default '{}'::jsonb,updated_at timestamptz not null default now(),primary key(site,key));
+create table if not exists public.site_payments(id uuid primary key default gen_random_uuid(),site text not null,order_number text,provider text,phone text,amount numeric not null default 0,currency text not null default 'MZN',status text not null default 'pendente' check(status in('pendente','pago','falhado','cancelado')),provider_reference text,data jsonb not null default '{}'::jsonb,created_at timestamptz not null default now(),updated_at timestamptz not null default now());
+alter table public.site_orders enable row level security;
+alter table public.site_customers enable row level security;
+alter table public.site_chat_messages enable row level security;
+alter table public.site_settings enable row level security;
+alter table public.site_payments enable row level security;
+-- Politicas: visitantes inserem encomendas/clientes/chat(cliente)/pagamentos pendentes e leem definicoes;
+-- gestao completa apenas para a conta da loja rafaelcosta.884@outlook.com (ver SQL executado no dashboard).
+create or replace function public.get_site_chat_messages(p_site text,p_conversation uuid) returns table(id uuid,sender text,name text,message text,created_at timestamptz) language sql security definer set search_path=public as $$ select id,sender,name,message,created_at from public.site_chat_messages where site=p_site and conversation_id=p_conversation order by created_at asc limit 200 $$;
